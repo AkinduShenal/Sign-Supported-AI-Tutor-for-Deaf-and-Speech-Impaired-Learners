@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { showSprinkles } from './sprinkleEvent'
 import type { FormEvent } from 'react'
-import { checkPractice, getAutomaticLesson, getTutorLearningStatus } from '../api/tutor'
+import { checkPractice, getAutomaticLesson, getGrade10Preview, getTutorLearningStatus } from '../api/tutor'
 import { readLearningContext, selectLearningStudent } from '../learningContext'
 import type { LearningContext } from '../learningContext'
-import type { AdaptiveLesson, TutorLearningStatus, TutorQuestionAnswer } from '../types/tutor'
+import type { AdaptiveLesson, LearningLevel, TeachingStrategy, TutorLearningStatus, TutorQuestionAnswer } from '../types/tutor'
 import { AvatarSignPlayer } from './AvatarSignPlayer'
 import { SinhalaText } from './SinhalaText'
 import { TEACHING_APPROACHES } from './teachingApproaches'
@@ -12,10 +12,47 @@ import { TutorQuestion } from './TutorQuestion'
 import './TutorWorkspace.css'
 
 const label = (value: string) => value.replaceAll('_', ' ')
+const tutorDebugAvailable = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+const tutorDebugKey = 'tutor.debug.enabled'
+const previewLevels: Record<LearningLevel, string> = {
+  foundation: 'Foundation',
+  one_step: 'One-step equations',
+  two_step: 'Two-step equations',
+  extended: 'Extended equations',
+}
+
 type Interaction = { at: string; type: string; item?: string; correct?: boolean; hints?: number; elapsed_ms?: number; answer?: string; solution_viewed?: boolean }
+type TutorProps = { onAssessment?: (view: 'quiz' | 'game') => void }
+type PreviewRequest = { level: LearningLevel; strategy: TeachingStrategy }
+type PreviewResult = { request: PreviewRequest } & ({ lesson: AdaptiveLesson; requestMs: number } | { error: string })
+
+export function AdaptiveTutor({ onAssessment }: TutorProps = {}) {
+  const [debugMode, setDebugMode] = useState(() => {
+    if (!tutorDebugAvailable) return false
+    try { return sessionStorage.getItem(tutorDebugKey) === 'true' }
+    catch { return false }
+  })
+
+  function toggleDebug(enabled: boolean) {
+    setDebugMode(enabled)
+    try {
+      if (enabled) sessionStorage.setItem(tutorDebugKey, 'true')
+      else sessionStorage.removeItem(tutorDebugKey)
+    } catch { /* Switching still works for this visit if session storage is blocked. */ }
+  }
+
+  return <main className="lesson-page student-workspace">
+    <a className="skip-lesson" href="#lesson-content">Skip to lesson</a>
+    {tutorDebugAvailable && <label className="tutor-debug-toggle">
+      <input type="checkbox" role="switch" checked={debugMode} onChange={event => toggleDebug(event.target.checked)} />
+      Tutor debug mode
+    </label>}
+    {tutorDebugAvailable && debugMode ? <TutorDebugPreview /> : <DiagnosticTutor onAssessment={onAssessment} />}
+  </main>
+}
 
 /** Student lessons use persisted assessments and the trained strategy model. */
-export function AdaptiveTutor({ onAssessment }: { onAssessment?: (view: 'quiz' | 'game') => void } = {}) {
+function DiagnosticTutor({ onAssessment }: TutorProps) {
   const [initial] = useState(() => {
     try { return { context: readLearningContext(), error: '' } }
     catch { return { context: null, error: 'Your saved learning session could not be opened. Please ask your teacher for help.' } }
@@ -81,7 +118,6 @@ export function AdaptiveTutor({ onAssessment }: { onAssessment?: (view: 'quiz' |
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Your learning session could not be saved.') }
   }
 
-  const approach = lesson ? TEACHING_APPROACHES[lesson.plan.primary_strategy] : undefined
   const learnerSettings = <details className="lesson-card learner-settings" open={!context}>
       <summary>{context ? `Student: ${context.studentId}` : 'Your student code / ශිෂ්‍ය කේතය'}</summary>
       <form onSubmit={chooseStudent} className="learner-form">
@@ -91,26 +127,8 @@ export function AdaptiveTutor({ onAssessment }: { onAssessment?: (view: 'quiz' |
         <p>Use the same student code in your Quiz and Game. Changing learners clears the current practice session.</p>
       </form>
     </details>
-  return <main className="lesson-page student-workspace">
-    <a className="skip-lesson" href="#lesson-content">Skip to lesson</a>
-    <div className="lesson-overview">
-    <header className="lesson-header">
-      <div className="topic-mark" aria-hidden="true">x</div>
-      <div className="header-copy">
-        <span className="lesson-kicker">Grade 10 · Mathematics</span>
-        <h1>Linear equations</h1>
-        <p className="lesson-title-si" lang="si">රේඛීය සමීකරණ</p>
-      </div>
-    </header>
-    <section className="teaching-selector" aria-labelledby="teaching-selector-title">
-      <div>
-        <h2 id="teaching-selector-title">Your learning approach <span lang="si">ඉගෙනීමේ ක්‍රමය</span></h2>
-      </div>
-      <div className="recommended-approach" aria-live="polite">
-        {approach ? <><strong>{approach.title}</strong><span lang="si">{approach.titleSi}</span></> : <span>{loading ? 'Finding your learning approach…' : 'Complete your assessments to get started.'}</span>}
-      </div>
-    </section>
-    </div>
+  return <>
+    <TutorLessonOverview lesson={lesson} placeholder={loading ? 'Finding your learning approach…' : 'Complete your assessments to get started.'} />
     {!context && learnerSettings}
     {loading ? <p role="status">Preparing your lesson…</p> : error ? <div className="lesson-card" role="alert"><h2>Lesson unavailable</h2><p>{error}</p>{context && <button className="primary-button" onClick={() => setRetry(n => n + 1)}>Try again</button>}</div> : lesson ?
       <LearningSession key={session} lesson={lesson} requestMs={requestMs} /> : context && status &&
@@ -125,7 +143,67 @@ export function AdaptiveTutor({ onAssessment }: { onAssessment?: (view: 'quiz' |
         </div>
       </section>}
     {context && learnerSettings}
-  </main>
+  </>
+}
+
+function TutorDebugPreview() {
+  const [request, setRequest] = useState<PreviewRequest>({ level: 'foundation', strategy: 'step_by_step' })
+  const [result, setResult] = useState<PreviewResult>()
+  const current = result?.request === request ? result : undefined
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const started = performance.now()
+    void getGrade10Preview(request.level, controller.signal, request.strategy).then(lesson => {
+      if (!controller.signal.aborted) setResult({ request, lesson, requestMs: Math.round(performance.now() - started) })
+    }).catch(cause => {
+      if (!controller.signal.aborted) setResult({ request, error: cause instanceof Error ? cause.message : 'Unable to load preview lesson.' })
+    })
+    return () => controller.abort()
+  }, [request])
+
+  const lesson = current && 'lesson' in current ? current.lesson : undefined
+  return <>
+    <TutorLessonOverview lesson={lesson} placeholder={current ? 'Preview unavailable.' : 'Finding your preview lesson…'} />
+    <section className="tutor-debug-settings" aria-label="Tutor debug settings">
+      <p>Preview a lesson without Quiz or Game results.</p>
+      <label htmlFor="tutor-debug-level">Lesson level</label>
+      <select id="tutor-debug-level" value={request.level} onChange={event => setRequest({ ...request, level: event.target.value as LearningLevel })}>
+        {Object.entries(previewLevels).map(([level, title]) => <option key={level} value={level}>{title}</option>)}
+      </select>
+      <label htmlFor="tutor-debug-strategy">Teaching style</label>
+      <select id="tutor-debug-strategy" value={request.strategy} onChange={event => setRequest({ ...request, strategy: event.target.value as TeachingStrategy })}>
+        {Object.keys(TEACHING_APPROACHES).map(strategy => <option key={strategy} value={strategy}>{label(strategy)}</option>)}
+      </select>
+    </section>
+    {!current ? <p role="status">Preparing your preview lesson…</p> : 'error' in current ?
+      <div className="lesson-card" role="alert">
+        <h2>Preview unavailable</h2><p>{current.error}</p>
+        <button type="button" className="primary-button" onClick={() => setRequest({ ...request })}>Try again</button>
+      </div> : <LearningSession lesson={current.lesson} requestMs={current.requestMs} />}
+  </>
+}
+
+function TutorLessonOverview({ lesson, placeholder }: { lesson?: AdaptiveLesson; placeholder: string }) {
+  const approach = lesson ? TEACHING_APPROACHES[lesson.plan.primary_strategy] : undefined
+  return <div className="lesson-overview">
+    <header className="lesson-header">
+      <div className="topic-mark" aria-hidden="true">x</div>
+      <div className="header-copy">
+        <span className="lesson-kicker">Grade 10 · Mathematics</span>
+        <h1>Linear equations</h1>
+        <p className="lesson-title-si" lang="si">රේඛීය සමීකරණ</p>
+      </div>
+    </header>
+    <section className="teaching-selector" aria-labelledby="teaching-selector-title">
+      <div>
+        <h2 id="teaching-selector-title">Your learning approach <span lang="si">ඉගෙනීමේ ක්‍රමය</span></h2>
+      </div>
+      <div className="recommended-approach" aria-live="polite">
+        {approach ? <><strong>{approach.title}</strong><span lang="si">{approach.titleSi}</span></> : <span>{placeholder}</span>}
+      </div>
+    </section>
+  </div>
 }
 
 function LearningSession({ lesson, requestMs }: { lesson: AdaptiveLesson; requestMs: number }) {
@@ -235,7 +313,7 @@ function LearningSession({ lesson, requestMs }: { lesson: AdaptiveLesson; reques
   }
 
   function exportEvidence() {
-    const data = { schema_version: 1, session_id: sessionId.current, scope: 'diagnostic_tutoring_not_reassessment',
+    const data = { schema_version: 1, session_id: sessionId.current, scope: lesson.plan.source === 'preview' ? 'tutor_preview' : 'diagnostic_tutoring_not_reassessment',
       plan: lesson.plan, planning_request_ms: requestMs, independent_first_attempts: independent, total_questions: lesson.practice_questions.length,
       playback_policy_at_export: allowPrototype ? 'prototype_preview' : 'validated_only',
       retention: 'Most recent 1000 events in this browser session only. Includes numeric answer attempts. No student IDs, names or diagnostic payload included.', events }

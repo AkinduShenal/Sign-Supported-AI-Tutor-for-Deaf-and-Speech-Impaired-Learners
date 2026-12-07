@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { setCollectionStudent, validateStudentCode } from './collectionIdentity'
 import { getCollectionStore, openCollectionStore } from './api/collectionStore'
+import { CollectionBackdrop } from '../components/CollectionBackdrop'
 import { CollectionExport } from './CollectionExport'
 import { GameLanguageToggle } from './GameLanguageToggle'
-import './CollectionGate.css'
+import { GAME_TYPE_TEXT } from './phaser/gameText'
+import type { GameType } from './types'
+import '../CollectionPanel.css'
 import { readLearningContext, selectLearningStudent } from '../learningContext'
 
 export function CollectionGate({ children, onContinue }: { children: ReactNode; onContinue?: () => void }) {
@@ -110,30 +113,50 @@ export function CollectionGate({ children, onContinue }: { children: ReactNode; 
   }
 
   return <div className="collection-shell">
-    <section className="collection-gate" aria-label="Researcher Game collection">
-      <strong>Researcher Game collection</strong>
+    <section className="collection-gate" aria-labelledby="game-collection-title">
+      <header>
+        <h1 id="game-collection-title">Researcher Game collection</h1>
+        <p className="collection-gate__help" id="game-collection-help">No learner names. Codes are researcher assigned; no shared student registry is created.</p>
+      </header>
       {!active ? <form onSubmit={event => { event.preventDefault(); choose() }}>
         <label htmlFor="collection-student">Assigned student code</label>
-        <input id="collection-student" value={code} onChange={event => setCode(event.target.value)} placeholder="STU_001" autoComplete="off" maxLength={10} disabled={!lock || !!fatal} />
+        <input id="collection-student" aria-describedby="game-collection-help" value={code} onChange={event => setCode(event.target.value)} placeholder="STU_001" autoComplete="off" maxLength={10} disabled={!lock || !!fatal} />
         <button type="submit" disabled={!lock || !!fatal}>Set student</button>
-      </form> : <p>Active student: <strong data-testid="active-student">{active}</strong></p>}
-      <p>No learner names. Codes are researcher assigned; no shared student registry is created.</p>
+      </form> : <p className="collection-gate__active">Active student: <strong data-testid="active-student">{active}</strong></p>}
       {(error || fatal) && <p role="alert">{fatal || error}</p>}
-      {recoveryOnly && <p>Previous evidence found. Recover it, then end this collection. Unfinished gameplay cannot resume after refresh; start a new session afterward.</p>}
-      {rows.map(row => <p key={row.request.client_session_id}>
-        {row.request.student_id} · {row.mode} · Game session: <code>{row.request.client_session_id}</code><br />
-        <strong>{store!.status(row.request.client_session_id)}</strong> · {row.writes.length} queued writes · {row.completed ? 'Assessment complete' : 'Assessment incomplete'}
-        {row.error && <span role="alert"> · {row.error}</span>}
-      </p>)}
-      {rows.length > 0 && <>
-        {onContinue && rows.every(row => row.completed) && <button type="button" disabled={pending || busy || !!fatal} onClick={() => { if (close()) onContinue() }}>Continue to AI Tutor / AI Tutor වෙත යන්න</button>}
-        <button type="button" onClick={() => void recover()} disabled={!active || busy || !!fatal}>Retry / recover saved evidence</button>
-        <label><input type="checkbox" disabled={!active} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I am ending this collection. Unfinished assessments stay incomplete.</label>
-        <button type="button" onClick={close} disabled={!active || !confirmed || pending || busy || !!fatal}>End collection / switch learner</button>
-      </>}
+      {recoveryOnly && <p className="collection-gate__help">Previous evidence found. Recover it, then end this collection. Unfinished gameplay cannot resume after refresh; start a new session afterward.</p>}
+      {rows.map(row => {
+        const id = row.request.client_session_id
+        const status = store!.status(id)
+        const modeName = GAME_TYPE_TEXT[row.mode as GameType]?.name?.en ?? row.mode
+
+        return <div className="collection-session" key={id}>
+          <div className="collection-session__header">
+            <p className="collection-session__learner"><strong>{row.request.student_id}</strong> <span>{modeName}</span></p>
+            <strong className="collection-session__status" data-status={status}>{status}</strong>
+          </div>
+          <p className="collection-session__id">Game session <code>{id}</code></p>
+          <ul className="collection-session__details" role="list">
+            <li><strong>{row.writes.length}</strong> queued writes</li>
+            <li>{row.completed ? 'Assessment complete' : 'Assessment incomplete'}</li>
+          </ul>
+          {row.error && <p role="alert">{row.error}</p>}
+        </div>
+      })}
+      {rows.length > 0 && <div className="collection-actions">
+        <div className="collection-actions__buttons">
+          {onContinue && rows.every(row => row.completed) && <button type="button" className="collection-gate__primary" disabled={pending || busy || !!fatal} onClick={() => { if (close()) onContinue() }}>Continue to AI Tutor / AI Tutor වෙත යන්න</button>}
+          <button type="button" onClick={() => void recover()} disabled={!active || busy || !!fatal}>Retry / recover saved evidence</button>
+        </div>
+        <div className="collection-actions__end">
+          <label><input type="checkbox" disabled={!active} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> <span>I am ending this collection. Unfinished assessments stay incomplete.</span></label>
+          <button type="button" onClick={close} disabled={!active || !confirmed || pending || busy || !!fatal}>End collection / switch learner</button>
+        </div>
+      </div>}
       {active && rows.length === 0 && <button type="button" onClick={close}>Switch learner</button>}
       <CollectionExport disabled={!lock || pending || busy || !!fatal} />
     </section>
+    {!active && <CollectionBackdrop />}
     {active && !recoveryOnly && !fatal && <><GameLanguageToggle />{children}</>}
   </div>
 }
