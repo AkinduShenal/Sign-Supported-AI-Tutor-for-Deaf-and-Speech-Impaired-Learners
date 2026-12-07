@@ -77,10 +77,14 @@ function App() {
         </div>
       </nav>
 
-      {view === 'quiz' && <QuizCollectionGate onContinue={() => setView('tutor')} onContinueToGame={() => {
-        setView('game')
-        window.requestAnimationFrame(() => window.scrollTo(0, 0))
-      }} />}
+      {view === 'quiz' && (
+        <div className="quiz-collection-page">
+          <QuizCollectionGate onContinue={() => setView('tutor')} onContinueToGame={() => {
+            setView('game')
+            window.requestAnimationFrame(() => window.scrollTo(0, 0))
+          }} />
+        </div>
+      )}
       {view === 'game' && (
         <main className="game-page">
           <PhaserGame onContinue={() => setView('tutor')} />

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { CollectionBackdrop } from '../components/CollectionBackdrop'
 import { validateStudentCode } from '../game/collectionIdentity'
 import { openQuizCollectionStore } from './collectionStore'
 import { QuizCollectionExport } from './QuizCollectionExport'
 import type { PendingQuizWrites } from './pendingQuizWrites'
 import { QuizExperience } from './QuizAssessment'
+import '../CollectionPanel.css'
 import './quizCollection.css'
 import { readLearningContext, restoreQuizContext, selectLearningStudent } from '../learningContext'
 
@@ -125,29 +127,49 @@ export function QuizCollectionGate({ onContinue, onContinueToGame }: { onContinu
   }
 
   return <div className="quiz-collection-shell">
-    <section className="quiz-collection-gate" aria-label="Researcher Quiz collection">
-      <strong>Researcher Quiz collection</strong>
+    <section className="collection-gate quiz-collection-gate" aria-labelledby="quiz-collection-title">
+      <header>
+        <h2 id="quiz-collection-title">Researcher Quiz collection</h2>
+        <p className="collection-gate__help" id="quiz-collection-help">Use the approved code roster. Do not enter learner names.</p>
+      </header>
       {!active ? <form onSubmit={event => { event.preventDefault(); choose() }}>
         <label htmlFor="quiz-student-code">Assigned learner code</label>
-        <input id="quiz-student-code" value={code} onChange={event => setCode(event.target.value)}
+        <input id="quiz-student-code" aria-describedby="quiz-collection-help" value={code} onChange={event => setCode(event.target.value)}
           placeholder="STU_001" maxLength={10} autoComplete="off" disabled={!locked || !!fatal} />
         <button type="submit" disabled={!locked || !!fatal}>Set learner</button>
-      </form> : <p>Active learner: <strong data-testid="quiz-active-student">{active}</strong></p>}
-      <p>Use the approved code roster. Do not enter learner names.</p>
+      </form> : <p className="collection-gate__active">Active learner: <strong data-testid="quiz-active-student">{active}</strong></p>}
       {(error || fatal) && <p role="alert">{fatal || error}</p>}
-      {rows.map(row => <p key={row.request.client_session_id}>
-        {row.request.student_id} · Session: <code>QUIZ-{row.request.client_session_id}</code><br />
-        <strong>{store!.status(`QUIZ-${row.request.client_session_id}`)}</strong> · {row.responses.filter(item => item.saved).length}/{row.question_ids.length} saved responses · {row.completed ? 'Assessment Complete' : 'Assessment Incomplete'}
-        {row.error && <span role="alert"> · {row.error}</span>}
-      </p>)}
-      {rows.length > 0 && <>
-        <button type="button" onClick={() => void recover()} disabled={!active || !pending || busy || !!fatal}>Retry / Recover Quiz evidence</button>
-        <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={!active} /> I am ending this collection. An unfinished Quiz remains incomplete.</label>
-        <button type="button" onClick={close} disabled={!active || !confirmed || pending || busy || !!fatal}>End collection / switch learner</button>
-      </>}
+      {rows.map(row => {
+        const sessionId = `QUIZ-${row.request.client_session_id}`
+        const status = store!.status(sessionId)
+        const savedResponses = row.responses.filter(item => item.saved).length
+
+        return <div className="collection-session" key={sessionId}>
+          <div className="collection-session__header">
+            <p className="collection-session__learner"><strong>{row.request.student_id}</strong></p>
+            <strong className="collection-session__status" data-status={status}>{status}</strong>
+          </div>
+          <p className="collection-session__id">Quiz session <code>{sessionId}</code></p>
+          <ul className="collection-session__details" role="list">
+            <li><strong>{savedResponses}/{row.question_ids.length}</strong> saved responses</li>
+            <li>{row.completed ? 'Assessment Complete' : 'Assessment Incomplete'}</li>
+          </ul>
+          {row.error && <p role="alert">{row.error}</p>}
+        </div>
+      })}
+      {rows.length > 0 && <div className="collection-actions">
+        <div className="collection-actions__buttons">
+          <button type="button" onClick={() => void recover()} disabled={!active || !pending || busy || !!fatal}>Retry / Recover Quiz evidence</button>
+        </div>
+        <div className="collection-actions__end">
+          <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={!active} /> <span>I am ending this collection. An unfinished Quiz remains incomplete.</span></label>
+          <button type="button" onClick={close} disabled={!active || !confirmed || pending || busy || !!fatal}>End collection / switch learner</button>
+        </div>
+      </div>}
       {active && rows.length === 0 && <button type="button" onClick={close}>Switch learner</button>}
       <QuizCollectionExport disabled={!locked || pending || busy || !!fatal} />
     </section>
+    {!active && <CollectionBackdrop />}
     {active && store && !fatal && <QuizExperience key={`${active}-${revision}`} studentCode={active} store={store}
       onContinue={onContinue ? sessionId => continueFromQuiz(sessionId, onContinue) : undefined}
       onContinueToGame={onContinueToGame ? sessionId => continueFromQuiz(sessionId, onContinueToGame) : undefined} />}

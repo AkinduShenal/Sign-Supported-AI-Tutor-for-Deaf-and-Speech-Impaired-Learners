@@ -35,7 +35,7 @@ export function QuizCollectionExport({ disabled }: { disabled: boolean }) {
     } finally { setBusy(false) }
   }
 
-  return <details className="quiz-collection-export">
+  return <details className="collection-export quiz-collection-export">
     <summary>Download Quiz CSV files</summary>
     <p>Contains saved database records, including incomplete Quiz sessions.</p>
     <form onSubmit={event => { event.preventDefault(); void download() }}>
