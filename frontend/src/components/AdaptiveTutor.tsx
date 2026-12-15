@@ -6,9 +6,11 @@ import { readLearningContext, selectLearningStudent } from '../learningContext'
 import type { LearningContext } from '../learningContext'
 import type { AdaptiveLesson, LearningLevel, TeachingStrategy, TutorLearningStatus, TutorQuestionAnswer } from '../types/tutor'
 import { AvatarSignPlayer } from './AvatarSignPlayer'
+import { CollectionBackdrop } from './CollectionBackdrop'
 import { SinhalaText } from './SinhalaText'
 import { TEACHING_APPROACHES } from './teachingApproaches'
 import { TutorQuestion } from './TutorQuestion'
+import '../CollectionPanel.css'
 import './TutorWorkspace.css'
 
 const label = (value: string) => value.replaceAll('_', ' ')
@@ -41,14 +43,15 @@ export function AdaptiveTutor({ onAssessment }: TutorProps = {}) {
     } catch { /* Switching still works for this visit if session storage is blocked. */ }
   }
 
-  return <main className="lesson-page student-workspace">
-    <a className="skip-lesson" href="#lesson-content">Skip to lesson</a>
-    {tutorDebugAvailable && <label className="tutor-debug-toggle">
-      <input type="checkbox" role="switch" checked={debugMode} onChange={event => toggleDebug(event.target.checked)} />
-      Tutor debug mode
-    </label>}
-    {tutorDebugAvailable && debugMode ? <TutorDebugPreview /> : <DiagnosticTutor onAssessment={onAssessment} />}
-  </main>
+  return <div className="tutor-page">
+    <main className="lesson-page student-workspace">
+      {tutorDebugAvailable && <label className="tutor-debug-toggle">
+        <input type="checkbox" role="switch" checked={debugMode} onChange={event => toggleDebug(event.target.checked)} />
+        Tutor debug mode
+      </label>}
+      {tutorDebugAvailable && debugMode ? <TutorDebugPreview /> : <DiagnosticTutor onAssessment={onAssessment} />}
+    </main>
+  </div>
 }
 
 /** Student lessons use persisted assessments and the trained strategy model. */
@@ -118,19 +121,19 @@ function DiagnosticTutor({ onAssessment }: TutorProps) {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Your learning session could not be saved.') }
   }
 
-  const learnerSettings = <details className="lesson-card learner-settings" open={!context}>
-      <summary>{context ? `Student: ${context.studentId}` : 'Your student code / ශිෂ්‍ය කේතය'}</summary>
+  const learnerSettings = <details className="collection-gate learner-settings" open={!context}>
+      <summary>{context ? <>Student: <strong>{context.studentId}</strong></> : <>Your student code / <span lang="si">ශිෂ්‍ය කේතය</span></>}</summary>
       <form onSubmit={chooseStudent} className="learner-form">
         <label htmlFor="tutor-student">Assigned student code / <span lang="si">ශිෂ්‍ය කේතය</span></label>
-        <input id="tutor-student" value={studentCode} onChange={event => setStudentCode(event.target.value)} placeholder="STU_001" autoComplete="off" maxLength={10} required />
-        <button type="submit" className="secondary-button">Use this student / මෙම කේතය භාවිත කරන්න</button>
-        <p>Use the same student code in your Quiz and Game. Changing learners clears the current practice session.</p>
+        <input id="tutor-student" aria-describedby="tutor-student-help" value={studentCode} onChange={event => setStudentCode(event.target.value)} placeholder="STU_001" autoComplete="off" maxLength={10} required />
+        <button type="submit">Use this student / <span lang="si">මෙම කේතය භාවිත කරන්න</span></button>
+        <p id="tutor-student-help" className="collection-gate__help">Use the same student code in your Quiz and Game. Changing learners clears the current practice session.</p>
       </form>
     </details>
   return <>
     <TutorLessonOverview lesson={lesson} placeholder={loading ? 'Finding your learning approach…' : 'Complete your assessments to get started.'} />
     {!context && learnerSettings}
-    {loading ? <p role="status">Preparing your lesson…</p> : error ? <div className="lesson-card" role="alert"><h2>Lesson unavailable</h2><p>{error}</p>{context && <button className="primary-button" onClick={() => setRetry(n => n + 1)}>Try again</button>}</div> : lesson ?
+    {loading ? <p className="lesson-card tutor-loading" role="status">Preparing your lesson…</p> : error ? <div className="lesson-card" role="alert"><h2>Lesson unavailable</h2><p>{error}</p>{context && <button className="primary-button" onClick={() => setRetry(n => n + 1)}>Try again</button>}</div> : lesson ?
       <LearningSession key={session} lesson={lesson} requestMs={requestMs} /> : context && status &&
       <section className="lesson-card assessment-needed" aria-labelledby="assessment-needed-title">
         <h2 id="assessment-needed-title">Complete your assessments</h2>
@@ -143,6 +146,7 @@ function DiagnosticTutor({ onAssessment }: TutorProps) {
         </div>
       </section>}
     {context && learnerSettings}
+    {!lesson && <CollectionBackdrop />}
   </>
 }
 
@@ -391,6 +395,7 @@ function LearningSession({ lesson, requestMs }: { lesson: AdaptiveLesson; reques
         </article>
 
   return <>
+    <a className="skip-lesson" href="#lesson-content">Skip to lesson</a>
     <section id="lesson-content" tabIndex={-1} data-strategy={strategy} className={`lesson-grid ${!showAvatar ? 'text-only-grid' : ''}`}>
       {showAvatar && <AvatarSignPlayer compact signReferences={lesson.sign_glossary} signActions={avatarContent.sign_actions} caption={avatarContent.instruction} expression={avatarContent.expression} teachingSegments={avatarContent.avatar_segments} teachingKey={avatarTeachingKey} teachingApproach={approach.title} initialPlaybackSpeed={lesson.plan.avatar_playback_speed} validatedSignIds={validated} prototypeSignIds={prototypes} reviewSignIds={reviewAnimations} allowPrototype={allowPrototype} onEnablePrototype={() => previewGestures(true)} onInteraction={record} />}
       <div className="learning-column">

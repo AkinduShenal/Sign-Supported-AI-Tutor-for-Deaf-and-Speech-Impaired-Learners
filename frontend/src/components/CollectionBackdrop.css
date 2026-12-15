@@ -1,10 +1,10 @@
-#root:has(> :is(.game-page, .quiz-collection-page) .collection-backdrop) {
+#root:has(> :is(.game-page, .quiz-collection-page, .tutor-page) .collection-backdrop) {
   display: flex;
   flex-direction: column;
   min-height: 100svh;
 }
 
-:is(.game-page, .quiz-collection-page):has(.collection-backdrop) {
+:is(.game-page, .quiz-collection-page, .tutor-page):has(.collection-backdrop) {
   position: relative;
   isolation: isolate;
   flex: 1;

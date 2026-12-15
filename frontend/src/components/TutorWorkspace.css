@@ -23,7 +23,7 @@
   color: var(--text-main);
 }
 
-body:has(.student-workspace) {
+body:has(.student-workspace:not(:has(.collection-backdrop))) {
   background:
     radial-gradient(circle at 6% 7%, rgb(102 87 232 / 12%), transparent 22rem),
     radial-gradient(circle at 96% 20%, rgb(22 166 199 / 11%), transparent 24rem),
@@ -59,10 +59,9 @@ body:has(.student-workspace) {
 .student-workspace .recommended-approach { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .student-workspace .recommended-approach strong { color: var(--primary-dark); font-size: 17px; }
 .student-workspace .recommended-approach [lang=si] { color: #686184; font-size: 13px; }
-.student-workspace .learner-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 16px; }
-.student-workspace .learner-form input { min-width: 0; max-width: 100%; box-sizing: border-box; }
-.student-workspace .learner-form p { flex-basis: 100%; }
-.student-workspace .learner-settings { margin-bottom: 20px; }
+.student-workspace .learner-form .collection-gate__help { grid-column: 1 / -1; margin-top: 4px; }
+.student-workspace .tutor-loading { color: var(--text-muted); }
+.student-workspace .assessment-needed .lesson-actions { flex-wrap: wrap; }
 .student-workspace .tutor-debug-toggle {
   display: flex;
   align-items: center;
@@ -291,7 +290,9 @@ body:has(.student-workspace) {
 .student-workspace .avatar-language-notice, .student-workspace .avatar-note, .student-workspace .sign-fallback { font-size: 12px; }
 .student-workspace > .reviewer-settings, .student-workspace > .tutor-setup { margin: 12px 0 0; padding: 16px 24px; border-radius: 16px; transition: border-color 180ms ease; }
 .student-workspace > .reviewer-settings { margin-top: 16px; }
-.student-workspace > .learner-settings { margin-top: 12px; padding: 12px 24px; box-shadow: none; }
+.student-workspace > .learner-settings { display: block; max-width: none; padding-block: 6px; }
+.student-workspace > .learner-settings[open] { padding-bottom: clamp(16px, 3vw, 28px); }
+.student-workspace > .learner-settings > summary { color: var(--primary-dark); cursor: pointer; font-weight: 600; }
 .student-workspace > .reviewer-settings:hover, .student-workspace > .tutor-setup:hover { border-color: var(--border-strong); }
 .student-workspace > .reviewer-settings > summary, .student-workspace > .tutor-setup > summary { font-size: 15px; }
 .student-workspace .reviewer-settings p, .student-workspace .tutor-setup p { overflow-wrap: anywhere; font-size: 14px; }
@@ -299,8 +300,8 @@ body:has(.student-workspace) {
 .student-workspace .practice-evidence .lesson-actions, .student-workspace .tutor-setup .lesson-actions { flex-wrap: wrap; }
 .student-workspace .tutor-setup input[type='file'] { max-width: 100%; font-size: 14px; }
 .student-workspace input::file-selector-button { margin: 8px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; color: var(--text-main); cursor: pointer; }
-.student-workspace .skip-lesson { position: absolute; z-index: 10; top: -100px; padding: 12px; border-radius: 10px; color: var(--primary); background: #fff; }
-.student-workspace .skip-lesson:focus { top: 10px; }
+.student-workspace .skip-lesson { position: fixed; z-index: 10; top: 10px; left: 12px; padding: 12px; border-radius: 10px; color: var(--primary); background: #fff; }
+.student-workspace .skip-lesson:not(:focus) { clip-path: inset(50%); }
 
 @media (min-width: 901px) {
   .student-workspace .lesson-grid:not(.text-only-grid) { height: auto; align-items: start; }
@@ -367,6 +368,25 @@ body:has(.student-workspace) {
   .student-workspace .workspace-brand { font-size: 14px; }
   .student-workspace .course-label { font-size: 10px; }
   .student-workspace .workspace-bar { gap: 8px; }
+}
+
+.lesson-page.student-workspace:has(> .collection-backdrop) {
+  width: min(860px, calc(100% - 32px));
+  padding-bottom: 68px;
+}
+
+.student-workspace:has(> .collection-backdrop) > .lesson-overview {
+  margin: 16px 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+@media (max-width: 619px) {
+  .lesson-page.student-workspace:has(> .collection-backdrop) { padding-bottom: 20px; }
+  .student-workspace .collection-motion { margin-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .student-workspace *, .student-workspace *::before, .student-workspace *::after { transition: none; }
